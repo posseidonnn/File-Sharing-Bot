@@ -20,6 +20,7 @@ var (
 	saved   = map[string]string{}
 	waiting sync.Map // admin ID -> setting key
 	panels  sync.Map // admin ID -> panel *Message
+	drafts  sync.Map // admin ID -> first value of a two step setup
 	store   *mongo.Collection
 )
 
@@ -79,6 +80,9 @@ func verifyTTL() time.Duration {
 
 func deleteTTL() time.Duration { return time.Duration(atoi(cfg("AUTO_DELETE_TIME"))) * time.Second }
 
+// pairs maps the first step of a setup to its second step.
+var pairs = map[string]string{"SHORTENER_URL": "SHORTENER_API", "BUTTON_NAME": "BUTTON_URL"}
+
 var toggles = []struct{ key, name string }{
 	{"JOIN_REQUEST_ENABLED", "Join Request"},
 	{"PROTECT_CONTENT", "Protect Content"},
@@ -86,13 +90,13 @@ var toggles = []struct{ key, name string }{
 }
 
 var fields = []struct{ key, name, hint string }{
-	{"SHORTENER_URL", "Shortener URL", "Send the domain, e.g. example.com"},
-	{"SHORTENER_API", "API Key", "Send the API key"},
+	{"SHORTENER_URL", "Shortener", "Step 1/2: send the domain, e.g. example.com"},
+	{"SHORTENER_API", "API Key", "Step 2/2: send the API key"},
 	{"TUTORIAL_URL", "Tutorial Link", "Send an https link"},
 	{"VERIFY_EXPIRE", "Verify Time", "Send 12h, 24h or 0"},
 	{"AUTO_DELETE_TIME", "Auto Delete", "Send seconds, 0 = off"},
-	{"BUTTON_NAME", "Button Name", "Send the button text"},
-	{"BUTTON_URL", "Button URL", "Send an https link"},
+	{"BUTTON_NAME", "Add Button", "Step 1/2: send the button name"},
+	{"BUTTON_URL", "Button URL", "Step 2/2: send an https link"},
 	{"START_MESSAGE", "Start Message", "Send HTML text. {first} = user name"},
 	{"START_PIC", "Start Pic", "Send a photo or an image URL"},
 	{"FORCE_SUB_CHANNELS", "Add Channel", "Make the bot admin there, then send the channel ID"},
@@ -107,6 +111,9 @@ func mainPanel() (string, M) {
 	rows := [][]M{}
 	row := []M{}
 	for _, f := range fields[:9] {
+		if f.key == "SHORTENER_API" || f.key == "BUTTON_URL" {
+			continue // second step of a pair
+		}
 		row = append(row, btn(f.name, "set:"+f.key, "primary"))
 		if len(row) == 2 {
 			rows = append(rows, row)
@@ -241,6 +248,9 @@ func handleCallback(c *Callback) {
 		}
 	case len(p) == 2 && p[0] == "clr":
 		setCfg(p[1], "")
+		if second, ok := pairs[p[1]]; ok {
+			setCfg(second, "")
+		}
 		edit(mainPanel())
 	}
 }
@@ -254,6 +264,9 @@ func takeInput(m *Message, key string) {
 	}
 	valid := v != ""
 	switch key {
+	case "SHORTENER_URL":
+		v = strings.TrimSuffix(strings.TrimPrefix(v, "https://"), "/")
+		valid = strings.Contains(v, ".") && !strings.ContainsAny(v, " \n")
 	case "VERIFY_EXPIRE":
 		d, err := time.ParseDuration(v)
 		valid = err == nil && d >= 0
@@ -280,6 +293,28 @@ func takeInput(m *Message, key string) {
 	if !valid {
 		reply(m, "Invalid value, send again.", M{"inline_keyboard": [][]M{{btn("Back", "home", "primary")}}})
 		return
+	}
+	// Save both values of a pair together, so a half finished setup changes nothing.
+	back := M{"inline_keyboard": [][]M{{btn("Back", "home", "primary")}}}
+	if second, ok := pairs[key]; ok {
+		drafts.Store(uid, v)
+		waiting.Store(uid, second)
+		for _, f := range fields {
+			if f.key == second {
+				reply(m, f.hint, back)
+			}
+		}
+		return
+	}
+	for first, second := range pairs {
+		if key != second {
+			continue
+		}
+		if d, ok := drafts.Load(uid); ok && !setCfg(first, d.(string)) {
+			reply(m, "Could not save, send again.", back)
+			return
+		}
+		drafts.Delete(uid)
 	}
 	if !setCfg(key, v) {
 		reply(m, "Could not save, send again.", M{"inline_keyboard": [][]M{{btn("Back", "home", "primary")}}})
