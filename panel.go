@@ -19,6 +19,7 @@ var (
 	mu      sync.RWMutex
 	saved   = map[string]string{}
 	waiting sync.Map // admin ID -> setting key
+	panels  sync.Map // admin ID -> panel *Message
 	store   *mongo.Collection
 )
 
@@ -124,7 +125,7 @@ func mainPanel() (string, M) {
 	}
 	rows = append(rows,
 		[]M{btn("Force Sub Channels", "list:FORCE_SUB_CHANNELS", "success"), btn("Admins", "list:ADMINS", "success")},
-		[]M{btn("Close", "close", "danger")})
+		[]M{btn("Back", "start", "danger")})
 
 	show := func(k string) string {
 		v := cfg(k)
@@ -163,6 +164,18 @@ type Callback struct {
 	Data    string   `json:"data"`
 }
 
+func view(uid int64, msg *Message, text string, kb M) {
+	p := M{"chat_id": uid, "message_id": msg.ID, "parse_mode": "HTML", "reply_markup": kb}
+	method := "editMessageText"
+	if len(msg.Photo) > 0 {
+		method = "editMessageCaption"
+		p["caption"] = text
+	} else {
+		p["text"] = text
+	}
+	api(method, p, nil)
+}
+
 func handleCallback(c *Callback) {
 	uid := c.From.ID
 	note := ""
@@ -170,22 +183,23 @@ func handleCallback(c *Callback) {
 	if c.Message == nil {
 		return
 	}
-	// About and its Close button are open to everyone.
+	// About and Back are open to everyone.
 	switch c.Data {
 	case "about":
-		sendAbout(uid)
+		text, kb := aboutView()
+		view(uid, c.Message, text, kb)
 		return
-	case "close":
-		api("deleteMessage", M{"chat_id": uid, "message_id": c.Message.ID}, nil)
+	case "start":
+		waiting.Delete(uid)
+		text, kb := startView(uid, c.From.FirstName)
+		view(uid, c.Message, text, kb)
 		return
 	}
 	if !isAdmin(uid) {
 		return
 	}
-	edit := func(text string, kb M) {
-		api("editMessageText", M{"chat_id": uid, "message_id": c.Message.ID, "text": text,
-			"parse_mode": "HTML", "reply_markup": kb}, nil)
-	}
+	panels.Store(uid, c.Message)
+	edit := func(text string, kb M) { view(uid, c.Message, text, kb) }
 	p := strings.Split(c.Data, ":")
 	if len(p) > 1 && p[1] == "ADMINS" && uid != ownerID {
 		note = "Owner only"
@@ -193,10 +207,7 @@ func handleCallback(c *Callback) {
 	}
 	waiting.Delete(uid)
 	switch {
-	case c.Data == "panel":
-		text, kb := mainPanel()
-		api("sendMessage", M{"chat_id": uid, "text": text, "parse_mode": "HTML", "reply_markup": kb}, nil)
-	case c.Data == "home":
+	case c.Data == "panel", c.Data == "home":
 		edit(mainPanel())
 	case len(p) == 2 && p[0] == "tog":
 		v := "True"
@@ -266,22 +277,30 @@ func takeInput(m *Message, key string) {
 		}
 	}
 	if !valid {
-		send(uid, "Invalid value, send again or /cancel.", nil)
+		reply(m, "Invalid value, send again.", M{"inline_keyboard": [][]M{{btn("Back", "home", "primary")}}})
 		return
 	}
 	if !setCfg(key, v) {
-		send(uid, "Could not save, try again.", nil)
+		reply(m, "Could not save, send again.", M{"inline_keyboard": [][]M{{btn("Back", "home", "primary")}}})
 		return
 	}
 	waiting.Delete(uid)
-	if key == "SHORTENER_API" {
-		api("deleteMessage", M{"chat_id": uid, "message_id": m.ID}, nil)
-	}
 	text, kb := mainPanel()
-	send(uid, "Saved.\n\n"+text, kb)
+	reply(m, "Saved.\n\n"+text, kb)
 }
 
-func sendStart(uid int64, name string) {
+// reply removes the admin's input and updates the panel message.
+func reply(m *Message, text string, kb M) {
+	uid := m.From.ID
+	api("deleteMessage", M{"chat_id": uid, "message_id": m.ID}, nil)
+	if p, ok := panels.Load(uid); ok {
+		view(uid, p.(*Message), text, kb)
+		return
+	}
+	send(uid, text, kb)
+}
+
+func startView(uid int64, name string) (string, M) {
 	msg := cfg("START_MESSAGE")
 	if msg == "" {
 		msg = "Hello {first}!"
@@ -291,7 +310,11 @@ func sendStart(uid int64, name string) {
 	if isAdmin(uid) {
 		rows = append(rows, []M{btn("Control Panel", "panel", "success")})
 	}
-	kb := M{"inline_keyboard": rows}
+	return msg, M{"inline_keyboard": rows}
+}
+
+func sendStart(uid int64, name string) {
+	msg, kb := startView(uid, name)
 	if pic := cfg("START_PIC"); pic != "" {
 		p := M{"chat_id": uid, "photo": pic, "caption": msg, "parse_mode": "HTML", "reply_markup": kb}
 		if api("sendPhoto", p, nil) == nil {
@@ -303,15 +326,15 @@ func sendStart(uid int64, name string) {
 
 const repoURL = "https://github.com/posseidonnn/File-Sharing-Bot"
 
-func sendAbout(uid int64) {
+func aboutView() (string, M) {
 	text := "<b>About</b>\n\n" +
 		"Language: Go\n" +
 		"Telegram: Bot API over net/http\n" +
 		"Database: MongoDB\n" +
 		"Library: mongo-go-driver v2\n" +
 		"Credits: @AnnihilusOP"
-	send(uid, text, M{"inline_keyboard": [][]M{
+	return text, M{"inline_keyboard": [][]M{
 		{{"text": "Source Code", "url": repoURL, "style": "success"}},
-		{btn("Close", "close", "danger")},
-	}})
+		{btn("Back", "start", "danger")},
+	}}
 }

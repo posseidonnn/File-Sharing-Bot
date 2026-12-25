@@ -29,6 +29,9 @@ type Message struct {
 	From  *User  `json:"from"`
 	Text  string `json:"text"`
 	Reply *Message `json:"reply_to_message"`
+	Markup *struct {
+		Rows [][]M `json:"inline_keyboard"`
+	} `json:"reply_markup"`
 	Photo []struct {
 		FileID string `json:"file_id"`
 	} `json:"photo"`
@@ -37,6 +40,7 @@ type Update struct {
 	ID      int      `json:"update_id"`
 	Message *Message `json:"message"`
 	Callback *Callback `json:"callback_query"`
+	Post     *Message  `json:"channel_post"`
 	Join    *struct {
 		Chat Chat `json:"chat"`
 		From User `json:"from"`
@@ -111,7 +115,7 @@ func main() {
 	for {
 		var ups []Update
 		err := api("getUpdates", M{"offset": offset, "timeout": 50,
-			"allowed_updates": []string{"message", "chat_join_request", "callback_query"}}, &ups)
+			"allowed_updates": []string{"message", "chat_join_request", "callback_query", "channel_post"}}, &ups)
 		if err != nil {
 			log.Println(err)
 			time.Sleep(3 * time.Second)
@@ -121,6 +125,9 @@ func main() {
 			offset = u.ID + 1
 			if u.Join != nil {
 				saveJoinRequest(u.Join.Chat.ID, u.Join.From.ID)
+			}
+			if p := u.Post; p != nil && p.Chat.ID == channelID {
+				go addLinkButton(p.ID, p)
 			}
 			if u.Callback != nil {
 				go handleCallback(u.Callback)

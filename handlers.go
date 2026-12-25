@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/url"
 	"strings"
 	"time"
@@ -172,6 +173,20 @@ func deliver(uid int64, payload string) {
 	}
 }
 
+// addLinkButton puts the file link under a DB channel post.
+func addLinkButton(id int, post *Message) {
+	rows := [][]M{}
+	if post != nil && post.Markup != nil {
+		rows = post.Markup.Rows
+	}
+	rows = append(rows, []M{{"text": "Get Link", "url": fileLink(id, id), "style": "success"}})
+	err := api("editMessageReplyMarkup", M{"chat_id": channelID, "message_id": id,
+		"reply_markup": M{"inline_keyboard": rows}}, nil)
+	if err != nil {
+		log.Println(err)
+	}
+}
+
 func handle(m *Message) {
 	uid := m.From.ID
 	u := getUser(uid)
@@ -270,6 +285,7 @@ func handle(m *Message) {
 			send(uid, "Could not save. Is the bot admin in the DB channel?", nil)
 			return
 		}
-		send(uid, fileLink(r.ID, r.ID), nil)
+		addLinkButton(r.ID, nil)
+		send(uid, fileLink(r.ID, r.ID), urlKeyboard("Get Link", fileLink(r.ID, r.ID)))
 	}
 }
