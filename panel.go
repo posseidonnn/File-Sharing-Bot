@@ -165,7 +165,8 @@ type Callback struct {
 }
 
 func view(uid int64, msg *Message, text string, kb M) {
-	p := M{"chat_id": uid, "message_id": msg.ID, "parse_mode": "HTML", "reply_markup": kb}
+	p := M{"chat_id": uid, "message_id": msg.ID, "parse_mode": "HTML", "reply_markup": kb,
+		"link_preview_options": M{"is_disabled": true}}
 	method := "editMessageText"
 	if len(msg.Photo) > 0 {
 		method = "editMessageCaption"
@@ -327,12 +328,15 @@ func sendStart(uid int64, name string) {
 const repoURL = "https://github.com/posseidonnn/File-Sharing-Bot"
 
 func aboutView() (string, M) {
-	text := "<b>About</b>\n\n" +
-		"Language: Go\n" +
-		"Telegram: Bot API over net/http\n" +
-		"Database: MongoDB\n" +
-		"Library: mongo-go-driver v2\n" +
-		"Credits: @AnnihilusOP"
+	text := `<b>✦ ᴀʙᴏᴜᴛ ᴛʜɪꜱ ʙᴏᴛ ✦</b>
+
+<b>◈ Language :</b> <i><a href="https://go.dev">Go</a></i>
+<b>◈ Telegram :</b> <i><a href="https://core.telegram.org/bots/api">Bot API</a></i>
+<b>◈ Database :</b> <i><a href="https://www.mongodb.com">MongoDB</a></i>
+<b>◈ Creator :</b> <b><i><a href="https://github.com/posseidonnn">Poseidon 🏖</a></i></b>
+<b>◈ Credits :</b> <i><a href="https://t.me/AnnihilusOP">@AnnihilusOP</a></i>
+
+<b><i>⚡ Fast • Simple • Secure ⚡</i></b>`
 	return text, M{"inline_keyboard": [][]M{
 		{{"text": "Source Code", "url": repoURL, "style": "success"}},
 		{btn("Back", "start", "danger")},
