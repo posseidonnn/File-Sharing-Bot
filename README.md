@@ -1,91 +1,173 @@
-# File Store Bot
+ <div align="center">
 
-A minimal Telegram file store bot written in Go.
+# FILE STORE
+
+**Telegram File Sharing Bot**
+
+A lightweight file store bot built with Go and MongoDB.
+
+<br>
+
+[![Go](https://img.shields.io/badge/Go-Language-00ADD8?style=flat-square&logo=go&logoColor=white)](https://go.dev/)
+[![Telegram](https://img.shields.io/badge/Telegram-Bot-26A5E4?style=flat-square&logo=telegram&logoColor=white)](https://core.telegram.org/bots/api)
+[![MongoDB](https://img.shields.io/badge/MongoDB-Database-47A248?style=flat-square&logo=mongodb&logoColor=white)](https://www.mongodb.com/)
+
+</div>
+
+---
+
+## Overview
+
+A minimal and efficient Telegram bot for storing and sharing files through unique links.
+
+Powered by Go, MongoDB, and the official Telegram Bot API.
 
 ## Features
 
-- Single and batch file links
-- Multiple force-sub channels, with join request support
-- URL shortener verification (12h, 24h, any duration)
-- Auto delete with a "Get files again" button
-- Protect content, hide caption, custom button
-- Broadcast, stats, ban and unban
+| Feature | Description |
+|:--|:--|
+| File Sharing | Single and batch file links |
+| Force Subscription | Multiple channels with join request support |
+| Verification | URL shortener with configurable expiry |
+| Auto Delete | Automatic message deletion with a re-access button |
+| Content Protection | Protected content and hidden captions |
+| Customization | Custom messages and inline buttons |
+| Admin Panel | Manage bot settings without restarting |
+| User Management | Broadcast, statistics, ban and unban |
 
-## Built With
+## Tech Stack
 
-- [Go](https://go.dev)
-- [Telegram Bot API](https://core.telegram.org/bots/api), called with the standard `net/http` package
-- [MongoDB Go Driver v2](https://github.com/mongodb/mongo-go-driver)
+- **Language:** Go
+- **API:** Telegram Bot API
+- **Database:** MongoDB Go Driver v2
+- **HTTP:** Standard `net/http`
 
 ## Setup
 
-1. Create a bot with [@BotFather](https://t.me/BotFather).
-2. Make the bot admin in your DB channel and force-sub channels.
-3. Get a MongoDB URL ([Atlas](https://www.mongodb.com/atlas) for cloud hosts).
+**1. Create a Telegram bot**
 
-## Variables
+Get your bot token from [@BotFather](https://t.me/BotFather).
 
-| Name | Description |
-| --- | --- |
-| `BOT_TOKEN` | Bot token (required) |
-| `OWNER_ID` | Your Telegram ID (required) |
-| `CHANNEL_ID` | DB channel ID (required) |
-| `DATABASE_URL` | MongoDB URL (required) |
-| `DATABASE_NAME` | Default `filestore` |
-| `ADMINS` | Space separated user IDs |
-| `FORCE_SUB_CHANNELS` | Space separated channel IDs |
-| `JOIN_REQUEST_ENABLED` | `True` or `False` |
+**2. Configure channels**
+
+Make the bot an administrator in your database channel and force-subscription channels.
+
+**3. Setup MongoDB**
+
+Get a connection URL from [MongoDB Atlas](https://www.mongodb.com/atlas).
+
+## Configuration
+
+Create a `.env` file in the project root.
+
+| Variable | Description |
+|:--|:--|
+| `BOT_TOKEN` | Bot token |
+| `OWNER_ID` | Owner Telegram ID |
+| `CHANNEL_ID` | Database channel ID |
+| `DATABASE_URL` | MongoDB connection URL |
+| `DATABASE_NAME` | Database name (`filestore`) |
+| `ADMINS` | Space-separated admin IDs |
+| `FORCE_SUB_CHANNELS` | Space-separated channel IDs |
+| `JOIN_REQUEST_ENABLED` | Enable join requests |
 | `SHORTENER_URL` | Shortener domain |
 | `SHORTENER_API` | Shortener API key |
-| `TUTORIAL_URL` | How-to-verify link |
-| `VERIFY_EXPIRE` | `12h`, `24h`, `0` to disable |
-| `AUTO_DELETE_TIME` | Seconds, `0` to disable |
-| `PROTECT_CONTENT` | `True` or `False` |
-| `HIDE_CAPTION` | `True` or `False` |
-| `BUTTON_NAME`, `BUTTON_URL` | Button under files |
-| `START_MESSAGE` | HTML, supports `{first}` |
+| `TUTORIAL_URL` | Verification tutorial URL |
+| `VERIFY_EXPIRE` | Verification expiry (`12h`, `24h`, `0`) |
+| `AUTO_DELETE_TIME` | Auto-delete duration in seconds |
+| `PROTECT_CONTENT` | Enable content protection |
+| `HIDE_CAPTION` | Hide file captions |
+| `BUTTON_NAME` | Custom button text |
+| `BUTTON_URL` | Custom button URL |
+| `START_MESSAGE` | Custom HTML start message (`{first}` supported) |
 
-## Deploy
+Required variables: `BOT_TOKEN`, `OWNER_ID`, `CHANNEL_ID`, `DATABASE_URL`.
 
-Run only one instance per bot token.
+Boolean values: `True` / `False`.
 
-**VPS (Ubuntu)**
+## Deployment
+
+### Ubuntu VPS
 
 ```bash
 git clone https://github.com/posseidonnn/File-Sharing-Bot
 cd File-Sharing-Bot
-./deploy.sh        # first run creates .env
-./deploy.sh        # run again after filling it
+
+# First run: creates .env
+./deploy.sh
+
+# Configure .env, then deploy
+./deploy.sh
+
+# View logs
 ./deploy.sh logs
 ```
 
-**Render:** New > Blueprint, select the repo, then add the variables. Free web services sleep when idle, so ping the service URL regularly.
+### Render
 
-**Koyeb:** Create a Web Service from GitHub, choose the Dockerfile builder, add the variables.
+1. Select **New → Blueprint**.
+2. Connect the GitHub repository.
+3. Configure environment variables.
+4. Deploy.
 
-**Railway:** New Project > Deploy from GitHub repo, add the variables.
+### Koyeb
 
-**Heroku**
+Create a Web Service from GitHub, select the Dockerfile builder, configure environment variables and deploy.
+
+### Railway
+
+Create a project using **Deploy from GitHub Repo**, configure environment variables and deploy.
+
+### Heroku
 
 ```bash
 git clone https://github.com/posseidonnn/File-Sharing-Bot
 cd File-Sharing-Bot
+
 heroku create
 heroku stack:set container
 git push heroku main
 heroku ps:scale worker=1
 ```
 
-Set variables in the dashboard before scaling.
+Configure environment variables in the dashboard before scaling.
+
+> Run only one instance per bot token.
 
 ## Control Panel
 
-Admins send `/start` and tap **Control Panel** to change settings without a restart. Saved values override `.env`. Only the owner can manage admins.
+Access the control panel through `/start`.
+
+- Manage bot settings dynamically.
+- Changes apply without restarting.
+- Saved settings override `.env` values.
+- Only the owner can manage administrators.
 
 ## Commands
 
-`/start` `/genlink` `/batch` `/users` `/stats` `/broadcast` `/ban` `/unban`
+| Command | Description |
+|:--|:--|
+| `/start` | Start the bot |
+| `/genlink` | Generate a file link |
+| `/batch` | Generate batch links |
+| `/users` | View registered users |
+| `/stats` | View bot statistics |
+| `/broadcast` | Broadcast messages |
+| `/ban` | Ban users |
+| `/unban` | Unban users |
 
 ## Credits
 
-[@AnnihilusOP](https://t.me/AnnihilusOP)
+Originally developed by [@AnnihilusOP](https://t.me/AnnihilusOP).
+
+---
+
+<div align="center">
+
+**FILE STORE**
+
+*Simple. Efficient. Reliable.*
+
+Built with Go.
+
+</div>
